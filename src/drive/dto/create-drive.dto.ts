@@ -10,6 +10,7 @@ import {
   IsPositive,
   IsString,
   MaxLength,
+  Min,
 } from 'class-validator';
 import { Initiative } from '@prisma/client';
 
@@ -79,4 +80,14 @@ export class CreateDriveDto {
   @IsPositive()
   @IsNotEmpty()
   totalHours!: number;
+
+  @ApiPropertyOptional({
+    example: 1,
+    description: 'Optional certificate template ID',
+  })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  certificateTemplateId?: number;
 }

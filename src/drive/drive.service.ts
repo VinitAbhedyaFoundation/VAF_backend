@@ -130,6 +130,50 @@ export class DriveService {
 
   }
 
+  private async validateCertificateTemplate(
+    certificateTemplateId: number | undefined,
+  ): Promise<void> {
+    if (certificateTemplateId === undefined) {
+      return;
+    }
+
+    const template =
+      await this.databaseService.certificateTemplate.findUnique({
+        where: { id: certificateTemplateId },
+        select: { id: true },
+      });
+
+    if (!template) {
+      throw new BadRequestException(
+        'Selected certificate template does not exist',
+      );
+    }
+  }
+
+  private validateDriveResourcesUrl(
+    driveResourcesUrl: string | undefined,
+  ): void {
+    if (driveResourcesUrl === undefined) {
+      return;
+    }
+
+    try {
+      const parsedUrl = new URL(driveResourcesUrl);
+      if (
+        parsedUrl.protocol !== 'https:' ||
+        !['drive.google.com', 'docs.google.com'].includes(
+          parsedUrl.hostname,
+        )
+      ) {
+        throw new Error('Invalid Google Drive URL');
+      }
+    } catch {
+      throw new BadRequestException(
+        'Drive resources URL must be a valid Google Drive HTTPS link',
+      );
+    }
+  }
+
   // =========================
 
   // CREATE DRIVE
@@ -146,6 +190,7 @@ export class DriveService {
       initiative,
       description,
       driveResourcesUrl,
+      certificateTemplateId,
     } = createDriveDto;
 
     try {
@@ -157,6 +202,9 @@ export class DriveService {
         throw new BadRequestException('Invalid date');
 
       }
+
+      await this.validateCertificateTemplate(certificateTemplateId);
+      this.validateDriveResourcesUrl(driveResourcesUrl);
 
       const temporaryToken = this.generateSecureToken();
 
@@ -176,6 +224,11 @@ export class DriveService {
           totalHours,
 
           temporaryToken,
+          ...(certificateTemplateId !== undefined && {
+            certificateTemplate: {
+              connect: { id: certificateTemplateId },
+            },
+          }),
 
           driveLocation: {
 
@@ -448,9 +501,9 @@ export class DriveService {
 
           volunteerCount,
 
-          wasteKg: drive.totalWasteKg ?? 0,
+          wasteKg: drive.totalWasteKg,
 
-          totalWasteKg: drive.totalWasteKg ?? 0,
+          totalWasteKg: drive.totalWasteKg,
 
           location: drive.driveLocation?.location ?? null,
 
@@ -616,9 +669,9 @@ export class DriveService {
 
         volunteerCount,
 
-        totalWasteKg: drive.totalWasteKg ?? 0,
+        totalWasteKg: drive.totalWasteKg,
 
-        wasteKg: drive.totalWasteKg ?? 0,
+        wasteKg: drive.totalWasteKg,
 
         completed: drive.completed,
 
@@ -678,6 +731,7 @@ export class DriveService {
       initiative,
       description,
       driveResourcesUrl,
+      certificateTemplateId,
     } = updateDriveData;
 
     try {
@@ -697,10 +751,13 @@ export class DriveService {
         totalHours === undefined &&
         initiative === undefined &&
         description === undefined &&
-        driveResourcesUrl === undefined
+        driveResourcesUrl === undefined &&
+        certificateTemplateId === undefined
       ) {
         throw new BadRequestException('Provide at least one field to update');
       }
+
+      await this.validateCertificateTemplate(certificateTemplateId);
 
       let parsedDate: Date | undefined;
 
@@ -711,6 +768,8 @@ export class DriveService {
           throw new BadRequestException('Invalid date');
         }
       }
+
+      this.validateDriveResourcesUrl(driveResourcesUrl);
 
       if (
         totalHours !== undefined &&
@@ -726,6 +785,11 @@ export class DriveService {
           ...(initiative !== undefined && { initiative }),
           ...(description !== undefined && { description }),
           ...(driveResourcesUrl !== undefined && { driveResourcesUrl }),
+          ...(certificateTemplateId !== undefined && {
+            certificateTemplate: {
+              connect: { id: certificateTemplateId },
+            },
+          }),
           ...(parsedDate !== undefined && { date: parsedDate }),
           ...(totalHours !== undefined && { totalHours }),
           ...(location !== undefined && {
@@ -938,9 +1002,9 @@ export class DriveService {
 
           totalHours: drive.totalHours,
 
-          wasteKg: drive.totalWasteKg ?? 0,
+          wasteKg: drive.totalWasteKg,
 
-          totalWasteKg: drive.totalWasteKg ?? 0,
+          totalWasteKg: drive.totalWasteKg,
 
           volunteerCount,
 
@@ -1033,6 +1097,12 @@ export class DriveService {
       });
 
       return drives.flatMap((drive) => {
+
+        if (drive.completed) {
+
+          return [];
+
+        }
 
         const startTime = drive.date.getTime();
 

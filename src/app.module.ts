@@ -22,6 +22,7 @@ import { CertificateModule } from './certificate/certificate.module';
 import { CloudinaryModule } from './cloudinary/cloudinary.module';
 import { NewsletterModule } from './newsletter/newsletter.module';
 import { CsrfGuard } from './auth/csrf/csrf.guard';
+import { HealthController } from './health.controller';
 
 @Module({
   imports: [
@@ -90,5 +91,6 @@ import { CsrfGuard } from './auth/csrf/csrf.guard';
       useClass: CsrfGuard,
     },
   ],
+  controllers: [HealthController],
 })
 export class AppModule {}

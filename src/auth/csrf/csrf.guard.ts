@@ -13,13 +13,21 @@ import { CsrfService } from './csrf.service';
 
 @Injectable()
 export class CsrfGuard implements CanActivate {
-  private readonly allowedOrigins = [
+  private readonly defaultAllowedOrigins = [
     'http://localhost:5173',
     'http://localhost:8080',
     'https://vaf-frontend.vercel.app',
     'https://vinitabhedyafoundation.com',
     'https://www.vinitabhedyafoundation.com',
   ];
+
+  private readonly allowedOrigins = new Set([
+    ...this.defaultAllowedOrigins,
+    ...(process.env.ALLOWED_ORIGINS ?? '')
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  ]);
 
   constructor(
     private readonly csrfService: CsrfService,
@@ -51,7 +59,7 @@ export class CsrfGuard implements CanActivate {
 
     // Requests without an Origin header are treated as
     // non-browser requests, such as server-to-server calls.
-    if (origin && !this.allowedOrigins.includes(origin)) {
+    if (origin && !this.allowedOrigins.has(origin)) {
   throw new ForbiddenException('Untrusted request origin');
 }
 

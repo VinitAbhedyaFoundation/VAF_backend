@@ -47,6 +47,8 @@ getAll() {
 
   // Join a drive
   @Post('join')
+  @UseGuards(RolesGuard)
+  @Roles(Role.User)
   @ApiOperation({
     summary: 'Join a drive',
   })
@@ -62,6 +64,8 @@ getAll() {
 
   // Mark attendance
   @Post('mark')
+  @UseGuards(RolesGuard)
+  @Roles(Role.User)
   @ApiOperation({
     summary: 'Mark attendance for a drive',
   })

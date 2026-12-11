@@ -213,6 +213,32 @@ describe('UserService', () => {
             );
         });
 
+        it('should reject a future birth date', async () => {
+            database.user.findUnique.mockResolvedValue(userFixture);
+            const futureDate = new Date();
+            futureDate.setUTCFullYear(futureDate.getUTCFullYear() + 1);
+
+            await expect(
+                service.updateProfile(1, {
+                    birthDate: futureDate.toISOString().slice(0, 10),
+                }),
+            ).rejects.toThrow(BadRequestException);
+
+            expect(database.user.update).not.toHaveBeenCalled();
+        });
+
+        it('should reject an invalid calendar birth date', async () => {
+            database.user.findUnique.mockResolvedValue(userFixture);
+
+            await expect(
+                service.updateProfile(1, {
+                    birthDate: '2026-02-30',
+                }),
+            ).rejects.toThrow(BadRequestException);
+
+            expect(database.user.update).not.toHaveBeenCalled();
+        });
+
         it('should throw NotFoundException when the user does not exist', async () => {
             database.user.findUnique.mockResolvedValue(null);
 

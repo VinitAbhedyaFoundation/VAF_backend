@@ -425,14 +425,32 @@ export class UserService {
       }
 
       if (data.birthDate !== undefined) {
-        const date = new Date(data.birthDate);
+        const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(data.birthDate);
+
+        if (!dateMatch) {
+          throw new BadRequestException(
+            'Birth date must be a valid date that is not in the future',
+          );
+        }
+
+        const year = Number(dateMatch[1]);
+        const month = Number(dateMatch[2]);
+        const day = Number(dateMatch[3]);
+        const date = new Date(Date.UTC(year, month - 1, day));
         const today = new Date();
-        today.setHours(23, 59, 59, 999);
+        const todayUtc = new Date(
+          Date.UTC(
+            today.getUTCFullYear(),
+            today.getUTCMonth(),
+            today.getUTCDate(),
+          ),
+        );
 
         if (
-          !data.birthDate ||
-          Number.isNaN(date.getTime()) ||
-          date.getTime() > today.getTime()
+          date.getUTCFullYear() !== year ||
+          date.getUTCMonth() !== month - 1 ||
+          date.getUTCDate() !== day ||
+          date.getTime() > todayUtc.getTime()
         ) {
           throw new BadRequestException(
             'Birth date must be a valid date that is not in the future',
