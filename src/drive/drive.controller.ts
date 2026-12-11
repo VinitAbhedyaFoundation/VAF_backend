@@ -28,6 +28,7 @@ import { UpdateDriveDto } from './dto/update-drive.dto';
 import { CompleteDriveDto } from './dto/complete-drive.dto';
 import { CreateGuestVolunteerDto } from './dto/create-guest-volunteer.dto';
 import { UpdateGuestVolunteerDto } from './dto/update-guest-volunteer.dto';
+import { Throttle } from '@nestjs/throttler';
 
 @ApiTags('Drive')
 @Controller('drive')
@@ -175,6 +176,7 @@ export class DriveController {
   // ================= PUBLIC GUEST VOLUNTEER ROUTE =================
 
   @Post('guest-volunteers')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @ApiOperation({
     summary: 'Register a guest volunteer for a drive',
     description:

@@ -18,12 +18,19 @@ async function bootstrap() {
   app.enableShutdownHooks();
 
   // Allowed Frontend Origins
-  const allowedOrigins = [
+  const defaultAllowedOrigins = [
     'http://localhost:8080',
     'http://localhost:5173',
     'https://vaf-frontend.vercel.app',
     'https://vinitabhedyafoundation.com',
     'https://www.vinitabhedyafoundation.com',
+  ];
+  const configuredOrigins = (process.env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+  const allowedOrigins = [
+    ...new Set([...defaultAllowedOrigins, ...configuredOrigins]),
   ];
 
   // CORS

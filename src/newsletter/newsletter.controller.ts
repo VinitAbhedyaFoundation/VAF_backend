@@ -14,6 +14,7 @@ import {
 
 import { NewsletterService } from './newsletter.service';
 import { SubscribeNewsletterDto } from './dto/subscribe-newsletter.dto';
+import { Throttle } from '@nestjs/throttler';
 
 @ApiTags('Newsletter')
 @Controller('newsletter')
@@ -23,6 +24,7 @@ export class NewsletterController {
   ) {}
 
   @Post('subscribe')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Subscribe to the newsletter',

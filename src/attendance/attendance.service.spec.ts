@@ -406,9 +406,12 @@ describe('AttendanceService', () => {
 
     });
 
-    it('moves registered attendance to pending', async () => {
+    it('directly approves registered attendance and records planned hours', async () => {
 
-      db.drive.findUnique.mockResolvedValue({ completed: true });
+      db.drive.findUnique.mockResolvedValue({
+        completed: true,
+        totalHours: 4,
+      });
 
       db.participation.findUnique.mockResolvedValue({
 
@@ -422,7 +425,7 @@ describe('AttendanceService', () => {
 
       await expect(service.markAttendance(5, 10)).resolves.toEqual({
 
-        message: 'Attendance submitted successfully',
+        message: 'Attendance marked successfully',
 
       });
 
@@ -444,7 +447,9 @@ describe('AttendanceService', () => {
 
           attendanceMarked: true,
 
-          status: AttendanceStatus.Pending,
+          status: AttendanceStatus.Approved,
+
+          hours: 4,
 
         },
 
@@ -489,8 +494,15 @@ describe('AttendanceService', () => {
       });
 
       expect(db.participation.updateMany).toHaveBeenCalledWith({
-
-        where: { id: 100, status: AttendanceStatus.Pending },
+        where: {
+          id: 100,
+          status: {
+            in: [
+              AttendanceStatus.Registered,
+              AttendanceStatus.Pending,
+            ],
+          },
+        },
 
         data: {
 
@@ -508,6 +520,32 @@ describe('AttendanceService', () => {
 
       expect(db.participation.findUnique).not.toHaveBeenCalled();
 
+    });
+
+    it('approves a registered attendance record with drive hours and waste', async () => {
+      db.participation.updateMany.mockResolvedValue({ count: 1 });
+
+      await expect(service.approveAttendance(100, 2, 0)).resolves.toEqual({
+        message: 'Attendance approved successfully',
+      });
+
+      expect(db.participation.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 100,
+          status: {
+            in: [
+              AttendanceStatus.Registered,
+              AttendanceStatus.Pending,
+            ],
+          },
+        },
+        data: {
+          status: AttendanceStatus.Approved,
+          attendanceMarked: true,
+          hours: 2,
+          waste: 0,
+        },
+      });
     });
 
     it('rejects when the attendance record does not exist', async () => {
@@ -744,7 +782,12 @@ describe('AttendanceService', () => {
 
       user: { id: 5, name: 'Test User', ploggerId: 'PLG001' },
 
-      drive: { id: 10, title: 'Beach Cleanup', completed: false },
+      drive: {
+        id: 10,
+        title: 'Beach Cleanup',
+        completed: false,
+        totalHours: 3,
+      },
 
     };
 
@@ -833,7 +876,6 @@ describe('AttendanceService', () => {
         drive: { id: 10, title: 'Beach Cleanup' },
 
       });
-
       expect(db.participation.updateMany).toHaveBeenCalledWith({
 
         where: {
@@ -851,7 +893,7 @@ describe('AttendanceService', () => {
           attendanceMarked: true,
 
           status: AttendanceStatus.Approved,
-
+          hours: 3,
         },
 
       });

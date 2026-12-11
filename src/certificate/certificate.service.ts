@@ -12,6 +12,9 @@ import { PdfService } from './pdf.service';
 import { CloudinaryService } from '../cloudinary/cloudinary.service';
 import { getTemplatePath } from './template.helper';
 import * as fs from 'fs/promises';
+import * as path from 'path';
+import axios from 'axios';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class CertificateService {
@@ -23,10 +26,78 @@ export class CertificateService {
     private readonly cloudinaryService: CloudinaryService,
   ) { }
 
+  private async getTemplatePath(
+    drive: {
+      title: string | null;
+      certificateTemplate?: {
+        fileUrl: string;
+      } | null;
+    },
+  ): Promise<{ path: string; downloaded: boolean }> {
+    if (!drive.certificateTemplate?.fileUrl) {
+      return {
+        path: getTemplatePath(drive.title ?? 'Drive'),
+        downloaded: false,
+      };
+    }
+
+    try {
+      const response = await axios.get<ArrayBuffer>(
+        drive.certificateTemplate.fileUrl,
+        {
+          responseType: 'arraybuffer',
+          timeout: 5000,
+        },
+      );
+      const bytes = Buffer.from(response.data);
+      const isPng =
+        bytes.length >= 8 &&
+        bytes.subarray(0, 8).equals(
+          Buffer.from([
+            0x89, 0x50, 0x4e, 0x47,
+            0x0d, 0x0a, 0x1a, 0x0a,
+          ]),
+        );
+      const isJpeg =
+        bytes.length >= 3 &&
+        bytes[0] === 0xff &&
+        bytes[1] === 0xd8 &&
+        bytes[2] === 0xff;
+
+      if (!isPng && !isJpeg) {
+        throw new Error('Selected template is not a PNG or JPEG');
+      }
+
+      const tempDir = path.join(process.cwd(), 'temp');
+      await fs.mkdir(tempDir, { recursive: true });
+      const templatePath = path.join(
+        tempDir,
+        `certificate-template-${randomUUID()}${isPng ? '.png' : '.jpg'}`,
+      );
+      await fs.writeFile(templatePath, bytes);
+
+      return {
+        path: templatePath,
+        downloaded: true,
+      };
+    } catch (error) {
+      this.logger.error(
+        'Selected certificate template could not be downloaded',
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new ServiceUnavailableException(
+        'The selected certificate template is unavailable',
+      );
+    }
+  }
+
   async generateCertificates(driveId: number) {
     const drive = await this.db.drive.findUnique({
       where: { id: driveId },
-      include: { driveLocation: true },
+      include: {
+        driveLocation: true,
+        certificateTemplate: true,
+      },
     });
 
     if (!drive) {
@@ -38,6 +109,8 @@ export class CertificateService {
         'Certificates can only be generated for completed drives',
       );
     }
+
+    const template = await this.getTemplatePath(drive);
 
     const participants = await this.db.participation.findMany({
       where: {
@@ -77,7 +150,7 @@ export class CertificateService {
           drive.title ?? 'Drive',
           drive.date,
           drive.driveLocation.location,
-          getTemplatePath(drive.title ?? 'Drive'),
+          template.path,
         );
 
         const upload = await this.cloudinaryService.uploadFile(pdfPath);
@@ -151,6 +224,18 @@ export class CertificateService {
             );
           }
         }
+      }
+    }
+
+    if (template.downloaded) {
+      try {
+        await fs.unlink(template.path);
+      } catch (error) {
+        this.logger.warn(
+          `Unable to remove temporary certificate template ${template.path}: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
       }
     }
 

@@ -150,6 +150,7 @@ export class AttendanceService {
         },
         select: {
           completed: true,
+          totalHours: true,
         },
       });
 
@@ -204,7 +205,8 @@ export class AttendanceService {
         },
         data: {
           attendanceMarked: true,
-          status: AttendanceStatus.Pending,
+          status: AttendanceStatus.Approved,
+          hours: drive.totalHours,
         },
       });
 
@@ -216,7 +218,7 @@ export class AttendanceService {
 
     return {
       message:
-        'Attendance submitted successfully',
+        'Attendance marked successfully',
     };
   }
 
@@ -230,7 +232,12 @@ export class AttendanceService {
       await this.db.participation.updateMany({
         where: {
           id,
-          status: AttendanceStatus.Pending,
+          status: {
+            in: [
+              AttendanceStatus.Registered,
+              AttendanceStatus.Pending,
+            ],
+          },
         },
         data: {
           status: AttendanceStatus.Approved,
@@ -417,6 +424,7 @@ export class AttendanceService {
               id: true,
               title: true,
               completed: true,
+              totalHours: true,
             },
           },
         },
@@ -460,6 +468,7 @@ export class AttendanceService {
         data: {
           attendanceMarked: true,
           status: AttendanceStatus.Approved,
+            hours: participation.drive.totalHours,
         },
       });
 

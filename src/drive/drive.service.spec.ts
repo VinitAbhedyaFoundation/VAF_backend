@@ -43,6 +43,9 @@ describe('DriveService', () => {
         create: jest.fn(),
         findMany: jest.fn(),
       },
+      certificateTemplate: {
+        findUnique: jest.fn(),
+      },
       guestVolunteer: {
         create: jest.fn(),
         findMany: jest.fn(),
@@ -146,6 +149,57 @@ describe('DriveService', () => {
     it('rejects an invalid date', async () => {
       await expect(
         service.createDrive({ ...dto, date: new Date('invalid') }),
+      ).rejects.toThrow(BadRequestException);
+      expect(database.drive.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a non-Google Drive resources URL', async () => {
+      await expect(
+        service.createDrive({
+          ...dto,
+          driveResourcesUrl: 'https://example.com/resources',
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(database.drive.create).not.toHaveBeenCalled();
+    });
+
+    it('creates a drive with a valid certificate template', async () => {
+      database.certificateTemplate.findUnique.mockResolvedValue({ id: 7 });
+      database.user.findMany.mockResolvedValue([]);
+      database.drive.create.mockResolvedValue({
+        id: 1,
+        ...dto,
+        certificateTemplateId: 7,
+      });
+
+      await service.createDrive({
+        ...dto,
+        certificateTemplateId: 7,
+      });
+
+      expect(database.certificateTemplate.findUnique).toHaveBeenCalledWith({
+        where: { id: 7 },
+        select: { id: true },
+      });
+      expect(database.drive.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            certificateTemplate: {
+              connect: { id: 7 },
+            },
+          }),
+        }),
+      );
+    });
+
+    it('rejects a missing certificate template', async () => {
+      database.certificateTemplate.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.createDrive({
+          ...dto,
+          certificateTemplateId: 999,
+        }),
       ).rejects.toThrow(BadRequestException);
       expect(database.drive.create).not.toHaveBeenCalled();
     });
@@ -327,6 +381,24 @@ describe('DriveService', () => {
       expect(result.drive).toEqual(updatedDrive);
     });
 
+    it('updates a drive with a valid certificate template', async () => {
+      database.drive.findUnique.mockResolvedValue({ id: 1 });
+      database.certificateTemplate.findUnique.mockResolvedValue({ id: 7 });
+      database.drive.update.mockResolvedValue(updatedDrive);
+
+      await service.update(1, { certificateTemplateId: 7 });
+
+      expect(database.drive.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            certificateTemplate: {
+              connect: { id: 7 },
+            },
+          },
+        }),
+      );
+    });
+
     it.each([
       ['a drive that has already started', new Date(Date.now() - 3600000), false],
       ['a drive with a past date', new Date(Date.now() - 86400000), false],
@@ -349,6 +421,49 @@ describe('DriveService', () => {
         expect.objectContaining({
           where: { id: 1 },
           data: { title: 'Updated Drive' },
+        }),
+      );
+    });
+
+    it('does not change participation hours or waste when editing a completed drive', async () => {
+      database.drive.findUnique.mockResolvedValue({
+        id: 1,
+        completed: true,
+        totalWasteKg: 18,
+      });
+      database.drive.update.mockResolvedValue({
+        ...updatedDrive,
+        totalHours: 6,
+        totalWasteKg: 18,
+      });
+
+      await service.update(1, {
+        title: 'Updated Completed Drive',
+        date: new Date('2026-07-10T08:00:00.000Z'),
+        totalHours: 6,
+        initiative: Initiative.SAMBHAJINAGAR_PLOGGERS,
+        description: 'Updated historical drive details',
+        driveResourcesUrl: 'https://drive.google.com/drive/folders/123',
+      });
+
+      expect(database.drive.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: {
+            title: 'Updated Completed Drive',
+            initiative: Initiative.SAMBHAJINAGAR_PLOGGERS,
+            description: 'Updated historical drive details',
+            driveResourcesUrl: 'https://drive.google.com/drive/folders/123',
+            date: new Date('2026-07-10T08:00:00.000Z'),
+            totalHours: 6,
+          },
+        }),
+      );
+
+      expect(database.drive.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            totalWasteKg: expect.anything(),
+          }),
         }),
       );
     });
@@ -489,6 +604,19 @@ describe('DriveService', () => {
       ]);
       await expect(service.getUpcomingDrives()).resolves.toEqual([]);
     });
+
+
+    it('excludes completed drives even when they are within the grace period', async () => {
+      database.drive.findMany.mockResolvedValue([
+        {
+          ...makeDrive(5, new Date(Date.now() - 60 * 60 * 1000), 3),
+          completed: true,
+        },
+      ]);
+
+      await expect(service.getUpcomingDrives()).resolves.toEqual([]);
+    });
+
 
     it('queries all drives without a completed filter', async () => {
       database.drive.findMany.mockResolvedValue([]);

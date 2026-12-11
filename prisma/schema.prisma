@@ -44,7 +44,7 @@ model Drive {
   initiative            Initiative?
   date                  DateTime
   totalHours            Int
-  totalWasteKg          Int         @default(0)
+  totalWasteKg          Int?
   volunteerCount        Int         @default(0)
   temporaryToken        String      @unique
   expiryDate            DateTime?
@@ -114,6 +114,7 @@ model Notification {
   message   String
   isRead    Boolean  @default(false)
   createdAt DateTime @default(now())
+  dedupKey  String?  @unique
   user      User?    @relation(fields: [userId], references: [id])
 }
 

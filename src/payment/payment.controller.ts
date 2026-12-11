@@ -15,6 +15,7 @@ import {
 import { JwtAuthGuard } from '../auth/guards/jwt-auth-guard';
 import { PaymentService } from './payment.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
+import { Throttle } from '@nestjs/throttler';
 
 @ApiTags('Payment')
 @Controller('payment')
@@ -24,6 +25,7 @@ export class PaymentController {
   ) {}
 
   @Post('checkout')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @UseGuards(JwtAuthGuard)
   @ApiCookieAuth('access-token')
   @ApiOperation({

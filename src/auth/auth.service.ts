@@ -84,11 +84,53 @@ export class AuthService {
     return `${year}${genderCode}${id.toString().padStart(5, '0')}`;
   }
 
+  private validateBirthDate(value: string): Date {
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+
+    if (!dateMatch) {
+      throw new BadRequestException(
+        'Birth date must be a valid date in YYYY-MM-DD format',
+      );
+    }
+
+    const year = Number(dateMatch[1]);
+    const month = Number(dateMatch[2]);
+    const day = Number(dateMatch[3]);
+    const birthDate = new Date(Date.UTC(year, month - 1, day));
+
+    if (
+      birthDate.getUTCFullYear() !== year ||
+      birthDate.getUTCMonth() !== month - 1 ||
+      birthDate.getUTCDate() !== day
+    ) {
+      throw new BadRequestException('Invalid birth date');
+    }
+
+    const today = new Date();
+    const todayUtc = new Date(
+      Date.UTC(
+        today.getUTCFullYear(),
+        today.getUTCMonth(),
+        today.getUTCDate(),
+      ),
+    );
+
+    if (birthDate.getTime() > todayUtc.getTime()) {
+      throw new BadRequestException(
+        'Birth date must not be in the future',
+      );
+    }
+
+    return birthDate;
+  }
+
   // REGISTER USER
   async createUser(createUserData: CreateUserDto) {
     const email = createUserData.email.toLowerCase().trim();
 
     try {
+      const birthDate = this.validateBirthDate(createUserData.birthDate);
+
       const existingUser = await this.databaseService.user.findUnique({
         where: { email },
         select: { id: true },
@@ -116,7 +158,7 @@ export class AuthService {
             password: hashedPassword,
             phone: createUserData.phone,
             bloodGroup: createUserData.bloodGroup,
-            birthDate: new Date(createUserData.birthDate),
+            birthDate,
             gender: createUserData.gender,
             highestQualification: createUserData.highestQualification.trim(),
             occupation: createUserData.occupation,
@@ -270,12 +312,7 @@ export class AuthService {
       }
 
       if (updateAuthData.birthDate !== undefined) {
-        const birthDate = new Date(updateAuthData.birthDate);
-
-        if (Number.isNaN(birthDate.getTime())) {
-          throw new BadRequestException('Invalid birth date');
-        }
-
+        const birthDate = this.validateBirthDate(updateAuthData.birthDate);
         data.birthDate = birthDate;
       }
 
@@ -351,6 +388,92 @@ export class AuthService {
       this.logUnexpectedError('User profile update failed', error);
       throw new InternalServerErrorException(
         'Unable to update user',
+      );
+    }
+  }
+
+  async changePassword(
+    id: number,
+    currentPassword: string,
+    newPassword: string,
+  ) {
+    if (!Number.isSafeInteger(id) || id <= 0) {
+      throw new BadRequestException('Invalid user ID');
+    }
+
+    try {
+      const user =
+        await this.databaseService.user.findUnique({
+          where: { id },
+          select: {
+            id: true,
+            password: true,
+          },
+        });
+
+      if (!user) {
+        throw new UnauthorizedException(
+          'Unable to verify current password',
+        );
+      }
+
+      const currentPasswordMatches =
+        await bcrypt.compare(
+          currentPassword,
+          user.password,
+        );
+
+      if (!currentPasswordMatches) {
+        throw new UnauthorizedException(
+          'Current password is incorrect',
+        );
+      }
+
+      const sameAsCurrentPassword =
+        await bcrypt.compare(
+          newPassword,
+          user.password,
+        );
+
+      if (sameAsCurrentPassword) {
+        throw new BadRequestException(
+          'New password must be different from the current password',
+        );
+      }
+
+      const hashedPassword =
+        await bcrypt.hash(
+          newPassword,
+          BCRYPT_ROUNDS,
+        );
+
+      await this.databaseService.user.update({
+        where: { id },
+        data: {
+          password: hashedPassword,
+        },
+        select: {
+          id: true,
+        },
+      });
+
+      return {
+        message: 'Password changed successfully',
+      };
+    } catch (error: unknown) {
+      if (
+        error instanceof BadRequestException ||
+        error instanceof UnauthorizedException
+      ) {
+        throw error;
+      }
+
+      this.logUnexpectedError(
+        'Password change failed',
+        error,
+      );
+      throw new InternalServerErrorException(
+        'Unable to change password',
       );
     }
   }
@@ -546,6 +669,7 @@ export class AuthService {
           status: true,
           drivesCount: true,
           address: true,
+          birthDate: true,
           createdAt: true,
         },
       });

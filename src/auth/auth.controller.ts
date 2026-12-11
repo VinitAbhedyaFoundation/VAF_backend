@@ -36,6 +36,7 @@ import { UserId } from '../common/decorator/user-id.decorator';
 import { Roles } from '../common/decorator/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { CsrfService } from './csrf/csrf.service';
+import { ChangePasswordDto } from './dto/change-password.dto';
 
 @ApiTags('Auth')
 @Controller('auth')
@@ -193,6 +194,24 @@ export class AuthController {
     @UserId() userId: number,
   ) {
     return this.authService.update(updateAuthData, userId);
+  }
+
+  @ApiCookieAuth('access-token')
+  @UseGuards(AuthGuard('jwt'))
+  @Patch('change-password')
+  @ApiOperation({
+    summary: 'Change authenticated user password',
+    description: 'Verify the current password before setting a new password.',
+  })
+  async changePassword(
+    @Body() dto: ChangePasswordDto,
+    @UserId() userId: number,
+  ) {
+    return this.authService.changePassword(
+      userId,
+      dto.currentPassword,
+      dto.newPassword,
+    );
   }
 
   @ApiCookieAuth('access-token')

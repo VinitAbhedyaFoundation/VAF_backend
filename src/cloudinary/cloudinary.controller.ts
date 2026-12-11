@@ -13,6 +13,9 @@ import {
 
 import { CloudinaryService } from './cloudinary.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth-guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { Role } from '@prisma/client';
 
 @ApiTags('Cloudinary')
 @ApiCookieAuth('access-token')
@@ -24,6 +27,8 @@ export class CloudinaryController {
   ) {}
 
   @Get('ping')
+  @UseGuards(RolesGuard)
+  @Roles(Role.Admin, Role.SuperAdmin)
   @ApiOperation({
     summary: 'Check Cloudinary connection',
   })

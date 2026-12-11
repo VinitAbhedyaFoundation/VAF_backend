@@ -21,12 +21,21 @@ export class BirthdayService {
         this.logger.log('Starting daily birthday notification job.');
 
         try {
-            const today = new Date();
-
-            // Birth dates are stored as DateTime values created from YYYY-MM-DD.
-            // Use UTC components to preserve the calendar date entered by volunteers.
-            const todayMonth = today.getMonth() + 1;
-            const todayDay = today.getDate();
+            const todayParts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Kolkata',
+                year: 'numeric',
+                month: '2-digit',
+                day: '2-digit',
+            }).formatToParts(new Date());
+            const todayYear = Number(
+                todayParts.find((part) => part.type === 'year')?.value,
+            );
+            const todayMonth = Number(
+                todayParts.find((part) => part.type === 'month')?.value,
+            );
+            const todayDay = Number(
+                todayParts.find((part) => part.type === 'day')?.value,
+            );
 
             const [volunteers, admins] = await Promise.all([
                 this.databaseService.user.findMany({
@@ -38,6 +47,7 @@ export class BirthdayService {
                         },
                     },
                     select: {
+                        id: true,
                         name: true,
                         email: true,
                         birthDate: true,
@@ -57,13 +67,20 @@ export class BirthdayService {
                 }),
             ]);
 
+            const configuredAdminEmails =
+                process.env.BIRTHDAY_ADMIN_CC ||
+                process.env.ADMIN_EMAIL_CC;
+
             const adminEmails = [
                 ...new Set(
-                    admins
-                        .map((admin) => admin.email.trim())
-                        .filter((email) =>
-                            /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
-                        ),
+                    (configuredAdminEmails
+                        ? configuredAdminEmails
+                            .split(',')
+                            .map((email) => email.trim())
+                        : admins.map((admin) => admin.email.trim())
+                    ).filter((email) =>
+                        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email),
+                    ),
                 ),
             ];
 
@@ -88,6 +105,21 @@ export class BirthdayService {
 
             for (const volunteer of birthdayVolunteers) {
                 const email = volunteer.email.trim();
+                const dedupKey =
+                    `birthday:${todayYear}-${String(todayMonth).padStart(2, '0')}-${String(todayDay).padStart(2, '0')}:${volunteer.id}`;
+
+                const existingNotification =
+                    await this.databaseService.notification.findUnique({
+                        where: { dedupKey },
+                        select: { id: true },
+                    });
+
+                if (existingNotification) {
+                    this.logger.log(
+                        `Skipping duplicate birthday notification for volunteer ${volunteer.id}.`,
+                    );
+                    continue;
+                }
 
                 if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
                     this.logger.warn(
@@ -113,6 +145,24 @@ Warm regards,
 Team Vinit Abhedya Foundation`,
                         adminEmails,
                     );
+
+                    try {
+                        await this.databaseService.notification.create({
+                            data: {
+                                userId: volunteer.id,
+                                title: 'Happy Birthday',
+                                message: 'Birthday wishes sent.',
+                                dedupKey,
+                            },
+                        });
+                    } catch (notificationError) {
+                        this.logger.error(
+                            'Birthday email sent but delivery record could not be stored.',
+                            notificationError instanceof Error
+                                ? notificationError.message
+                                : String(notificationError),
+                        );
+                    }
 
                     sentCount++;
                 } catch (error) {
