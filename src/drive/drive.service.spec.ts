@@ -263,7 +263,14 @@ describe('DriveService', () => {
       const result = await service.findAllDrives(1, 10);
 
       expect(database.drive.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ skip: 0, take: 10 }),
+        expect.objectContaining({
+          skip: 0,
+          take: 10,
+          orderBy: [
+            { date: 'asc' },
+            { id: 'asc' },
+          ],
+        }),
       );
       expect(result[0]).toEqual(expect.objectContaining({
         id: 1,
@@ -542,6 +549,10 @@ describe('DriveService', () => {
 
       const result = await service.findByDate('2026-07-10');
       const query = database.drive.findMany.mock.calls[0][0];
+      expect(query.orderBy).toEqual([
+        { date: 'asc' },
+        { id: 'asc' },
+      ]);
       expect(query.where.date.gte.toISOString()).toBe('2026-07-09T18:30:00.000Z');
       expect(query.where.date.lt.toISOString()).toBe('2026-07-10T18:30:00.000Z');
       expect(result[0]).toEqual(expect.objectContaining({
@@ -622,7 +633,10 @@ describe('DriveService', () => {
       database.drive.findMany.mockResolvedValue([]);
       await service.getUpcomingDrives();
       expect(database.drive.findMany).toHaveBeenCalledWith({
-        orderBy: { date: 'asc' },
+        orderBy: [
+          { date: 'asc' },
+          { id: 'asc' },
+        ],
         include: {
           driveLocation: { select: { location: true } },
           participations: {

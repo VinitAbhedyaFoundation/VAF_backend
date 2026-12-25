@@ -445,11 +445,10 @@ export class DriveService {
 
         take: pagination.limit,
 
-        orderBy: {
-
-          id: 'asc',
-
-        },
+        orderBy: [
+          { date: 'asc' },
+          { id: 'asc' },
+        ],
 
         include: {
 
@@ -560,9 +559,7 @@ export class DriveService {
         take: pagination.limit,
 
         orderBy: {
-
           id: 'asc',
-
         },
 
         select: {
@@ -897,19 +894,16 @@ export class DriveService {
     try {
 
       const drives = await this.databaseService.drive.findMany({
-
         where: {
-
           date: {
-
             gte: parsedDate,
-
             lt: endOfDay,
-
           },
-
         },
-
+        orderBy: [
+          { date: 'asc' },
+          { id: 'asc' },
+        ],
         include: {
 
           driveLocation: {
@@ -1074,7 +1068,10 @@ export class DriveService {
 
       const drives = await this.databaseService.drive.findMany({
 
-        orderBy: { date: 'asc' },
+        orderBy: [
+          { date: 'asc' },
+          { id: 'asc' },
+        ],
 
         include: {
 
